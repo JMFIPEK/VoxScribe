@@ -36,6 +36,19 @@ Then start VoxScribe as usual: the launcher syncs the environment because
 named differently (`git remote -v`). From then on, Updates come through the
 app.
 
+## macOS, VoxScribe.app made with v1.2.0 or older: once by hand
+
+The app offers the Update, but the launcher inside an older VoxScribe.app
+can't install it (v1.1.1 and older) or doesn't pick up later launcher changes
+(v1.2.0). Quit VoxScribe, move onto the newest Release as above, then rebuild
+the app once, in the VoxScribe folder:
+
+```bash
+macos/make-app.sh
+```
+
+From then on, Updates install themselves on the Mac too.
+
 "development" is also shown for a checkout with local edits to tracked files,
 on a branch, or with commits past the Release tag. Such installs are not
 offered Updates.
