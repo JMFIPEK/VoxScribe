@@ -98,6 +98,8 @@ python release.py 1.1.0
 
 ### Pipeline Flow
 
+Diagrams of the recording, transcription and update pipelines, split into Windows and macOS: `docs/pipelines.md` (Mermaid; keep it in step when a Backend, Recording mode or launcher step changes).
+
 ```
 Recording (voxscribe/recorder.py)
     ↓
