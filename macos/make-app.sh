@@ -80,9 +80,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# The launcher script itself is macos/launcher.sh (tests/test_macos_launcher.py
-# runs it), with this repo and uv filled in.
-LAUNCHER="$(<"$REPO/macos/launcher.sh")"
+# The bundle's executable is the small stub macos/app-stub.sh with this repo
+# and uv filled in; it installs pending Updates and then runs the repo's
+# macos/launcher.sh, so launcher changes arrive with Updates
+# (tests/test_macos_launcher.py runs both).
+LAUNCHER="$(<"$REPO/macos/app-stub.sh")"
 LAUNCHER="${LAUNCHER//@REPO@/$REPO}"
 printf '%s\n' "${LAUNCHER//@UV@/$UV}" > "$APP/Contents/MacOS/VoxScribe"
 chmod +x "$APP/Contents/MacOS/VoxScribe"

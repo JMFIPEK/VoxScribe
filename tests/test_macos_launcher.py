@@ -1,6 +1,7 @@
-"""The VoxScribe.app launcher script (macos/launcher.sh, rendered by
-macos/make-app.sh), run with bash against a fake repo: a fake .venv python,
-uv and build.sh that only log how they were called."""
+"""The VoxScribe.app start: the bundle's stub (macos/app-stub.sh, rendered by
+macos/make-app.sh) and the repo's macos/launcher.sh it hands over to, run
+with bash against a fake repo: a fake .venv python, uv and build.sh that
+only log how they were called."""
 
 import os
 import shutil
@@ -14,7 +15,9 @@ import pytest
 pytestmark = pytest.mark.skipif(sys.platform == "win32" or shutil.which("bash") is None,
                                 reason="the macOS launcher is a bash script")
 
-TEMPLATE = Path(__file__).resolve().parent.parent / "macos" / "launcher.sh"
+MACOS = Path(__file__).resolve().parent.parent / "macos"
+STUB = MACOS / "app-stub.sh"
+LAUNCHER = MACOS / "launcher.sh"
 
 LOGGER = '#!/bin/bash\necho "{name} $*" >> "{log}"\n'
 
@@ -40,6 +43,7 @@ def launcher(tmp_path):
         now = time.time()
         os.utime(repo / f"macos/{helper}.swift", (now - 60, now - 60))
         os.utime(repo / f"macos/{helper}", (now - 30, now - 30))
+    shutil.copy(LAUNCHER, repo / "macos/launcher.sh")
     (repo / "uv.lock").write_text("lock\n")
     (repo / ".venv/.voxscribe-synced-uv.lock").write_text("lock\n")
     uv = tmp_path / "bin/uv"
@@ -48,7 +52,7 @@ def launcher(tmp_path):
     bundle = tmp_path / "VoxScribe.app"
     script = bundle / "Contents/MacOS/VoxScribe"
     script.parent.mkdir(parents=True)
-    script.write_text(TEMPLATE.read_text().replace("@REPO@", str(repo)).replace("@UV@", str(uv)))
+    script.write_text(STUB.read_text().replace("@REPO@", str(repo)).replace("@UV@", str(uv)))
     script.chmod(0o755)
 
     def run(env=None):
@@ -121,3 +125,27 @@ def test_a_helper_added_by_an_update_gets_built(launcher):
     (launcher.repo / "macos/MicCapture").unlink()
 
     assert launcher() == ["build ", "python gui_qt.py"]
+
+
+def test_an_update_that_changes_the_launcher_takes_effect_on_the_same_start(launcher):
+    # The stub stays in the bundle; launcher.sh is read from the repo only
+    # after the Update's checkout, so a changed launcher needs no make-app.sh.
+    leave_marker(launcher.home)
+    log = launcher.repo.parent / "calls.log"
+    (launcher.repo / ".venv/bin/python").write_text(f"""#!/bin/bash
+echo "python $*" >> "{log}"
+if [ "$3" = apply-pending ]; then
+    printf '#!/bin/bash\\necho "new launcher in $PWD" >> "{log}"\\n' > macos/launcher.sh
+fi
+""")
+
+    calls = launcher()
+
+    assert calls == [f"python -m voxscribe.updates apply-pending --uv {launcher.uv}",
+                     f"new launcher in {launcher.repo}"]
+
+
+def test_the_bundle_needs_only_the_stub(launcher):
+    # Nothing the launcher does after the Update is baked into the bundle.
+    stub = (launcher.bundle / "Contents/MacOS/VoxScribe").read_text()
+    assert "gui_qt.py" not in stub and "uv sync" not in stub and "build.sh" not in stub

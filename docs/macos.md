@@ -70,10 +70,12 @@ the Swift helpers if they are missing or their source changed; output goes to
   `uv sync --locked`, back to the previous Release if anything fails), then
   starts the app, which shows the result once. Without the app (e.g. started
   with `python gui_qt.py`), the Update is installed the next time you open
-  VoxScribe.app. The launcher script is `macos/launcher.sh`, copied into the
-  app by `make-app.sh`, so an Update never changes it - re-run
-  `macos/make-app.sh` after an Update that changes `macos/launcher.sh` (and
-  once now, if your VoxScribe.app predates this).
+  VoxScribe.app. The app itself holds only a small stub
+  (`macos/app-stub.sh`): it installs the Update, then runs the repo's
+  `macos/launcher.sh` (sync, Swift helpers, start), so changes to the
+  launcher arrive with Updates. Re-run `macos/make-app.sh` once if your
+  VoxScribe.app predates this (v1.2.0 or older); after that only if the
+  stub itself changes, which it is built not to.
 - macOS attributes the microphone and "Screen & System Audio Recording"
   permissions to **VoxScribe** (not Terminal) when started this way, so grant
   them once for the app on first use.
