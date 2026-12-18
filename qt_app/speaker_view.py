@@ -41,6 +41,12 @@ class SpeakerView:
                 raw_id = label_to_id.get(label, label)
                 seconds[raw_id] = seconds.get(raw_id, 0.0) + _duration(seg)
         self._seconds = seconds
+        # Which Diarization ID every segment and word belongs to, taken
+        # before any rename: after a merge their Speaker label no longer
+        # tells, and reset() splits the merged speakers again.
+        self._owners = [
+            (item, label_to_id.get(item["speaker"], item["speaker"]))
+            for item in _labelled_items(result) if item.get("speaker")]
 
         by_time = sorted(seconds, key=lambda raw_id: -seconds[raw_id])
         self._colors = {raw_id: palette[i % len(palette)] for i, raw_id in enumerate(by_time)}
@@ -141,6 +147,27 @@ class SpeakerView:
             return []
         return [(profile_name, embedding) for embedding in voice_prints]
 
+    def is_named(self, label: str) -> bool:
+        """True if `label` is a name (typed, recognized or a Tentative
+        match), not an Unnamed speaker's own Diarization ID."""
+        ids = self._ids_of(label)
+        return bool(ids) and label not in ids
+
+    def reset(self, label: str) -> None:
+        """Removes the name `label`: each of its Diarization IDs becomes an
+        Unnamed speaker again, labelled with its own ID - merged speakers
+        are split apart, since the merge rested on that name."""
+        ids = self._ids_of(label)
+        tentative = self._result.get("tentative_speakers") or {}
+        for raw_id in ids:
+            tentative.pop(raw_id, None)
+        for item, raw_id in self._owners:
+            if raw_id in ids and item.get("speaker") == label:
+                item["speaker"] = raw_id
+        speaker_id_map = self._result.setdefault("speaker_id_map", {})
+        for raw_id in ids:
+            speaker_id_map[raw_id] = raw_id
+
     def rename(self, label: str, new_name: str) -> None:
         """Relabels every segment/word of `label` and its speaker_id_map
         entries. A new_name that is already another speaker's label merges
@@ -165,6 +192,14 @@ class SpeakerView:
         speaker_id_map = result.setdefault("speaker_id_map", {})
         for raw_id in self._ids_of(label):
             speaker_id_map[raw_id] = new_name
+
+
+def _labelled_items(result: dict):
+    """Every segment and word that carries a Speaker label."""
+    for seg in result.get("segments", []):
+        yield seg
+        yield from seg.get("words", []) or []
+    yield from result.get("word_segments", []) or []
 
 
 def _duration(seg: dict) -> float:

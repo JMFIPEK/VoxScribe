@@ -61,6 +61,7 @@ class TranscribePage(QWidget):
         # Colours/ranks/shares of the current result; built once when it
         # arrives, so a rename never reshuffles the colours.
         self._speaker_view = None
+        self._enrollments = None  # an EnrollmentJournal once a name is learned
         # Display name of the running pipeline step, for the status line.
         self._step = ""
         # Turns of the rendered transcript and the one playing (index), for
@@ -334,6 +335,7 @@ class TranscribePage(QWidget):
         self.speaker_list.renameRequested.connect(self._rename_speaker)
         self.new_btn.clicked.connect(self._show_settings)
         self.speaker_list.confirmRequested.connect(self._confirm_speaker)
+        self.speaker_list.resetRequested.connect(self._reset_speaker)
         self.speaker_list.playRequested.connect(self._play_speaker)
         self.timeline.seekRequested.connect(self.playback.play_from)
         self.playback.positionChanged.connect(self._on_playback_position)
@@ -464,6 +466,7 @@ class TranscribePage(QWidget):
         self.status_label.setText("Transcription complete!")
         self._transcription_result = result
         self._speaker_view = SpeakerView(result, theme.SPEAKER_COLOR_PALETTE)
+        self._enrollments = None  # an EnrollmentJournal once a name is learned
         self.save_btn.setEnabled(True)
         self.copy_btn.setEnabled(True)
         self._render_transcript()
@@ -610,33 +613,54 @@ class TranscribePage(QWidget):
         if view is None or not view.speakers():
             self.speaker_frame.hide()
             return
-        self.speaker_list.show_view(view)
+        import voxscribe.speaker_profiles as speaker_profiles
+
+        self.speaker_list.show_view(view, speaker_profiles.load_profiles().keys())
         self.speaker_frame.show()
 
     def _rename_speaker(self, label, name):
         """Applies a name typed in the speaker list: relabels the result (a
         name another speaker already has merges the two, see
         SpeakerView.rename()), remembers the voice unless it is too short or
-        has no embedding, and re-renders Timeline, transcript and list right away."""
+        has no embedding, and re-renders Timeline, transcript and list right away.
+        A name this transcript taught is taken back first (a corrected typo
+        must not stay a Known speaker); an emptied field removes the name."""
         name = name.strip()
-        if name and name != label:
-            self._enroll(self._speaker_view.apply_name(label, name))
+        if not name:
+            self._reset_speaker(label)
+            return
+        if name != label:
+            self._journal().undo(label)
+            self._journal().enroll(self._speaker_view.apply_name(label, name))
             self._render_transcript()
+        self._populate_speaker_list()
+
+    def _reset_speaker(self, label):
+        """The cross (or an emptied name field): `label` becomes an Unnamed
+        speaker again, merged speakers split, and what naming it taught the
+        Known speakers is taken back. A recognized name's profile stays."""
+        if not self._speaker_view.is_named(label):
+            self._populate_speaker_list()
+            return
+        print(f"     Speaker name removed: {label}")
+        self._journal().undo(label)
+        self._speaker_view.reset(label)
+        self._render_transcript()
         self._populate_speaker_list()
 
     def _confirm_speaker(self, label):
         """The check mark of a Tentative match: "Jonas?" becomes "Jonas"
         and the voice is remembered like for a typed name."""
-        self._enroll(self._speaker_view.confirm(label))
+        self._journal().enroll(self._speaker_view.confirm(label))
         self._render_transcript()
         self._populate_speaker_list()
 
-    @staticmethod
-    def _enroll(enrollments):
+    def _journal(self):
         import voxscribe.speaker_profiles as speaker_profiles
 
-        for name, embedding in enrollments:
-            speaker_profiles.enroll_speaker(name, embedding)
+        if self._enrollments is None:
+            self._enrollments = speaker_profiles.EnrollmentJournal()
+        return self._enrollments
 
     def on_page_shown(self):
         self._refresh_model_choices()
