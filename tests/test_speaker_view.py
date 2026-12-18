@@ -194,3 +194,54 @@ def test_naming_a_speaker_enrolls_only_its_own_voice_prints_on_a_merge():
     view.apply_name("SPEAKER_01", "Anna")
 
     assert view.apply_name("SPEAKER_00", "Anna") == [("Anna", [0.1])]
+
+
+def _labels(result):
+    return ([s["speaker"] for s in result["segments"]],
+            [w["speaker"] for s in result["segments"] for w in s["words"]])
+
+
+def test_removing_a_wrongly_recognized_name_makes_an_unnamed_speaker_again():
+    # Recognized as Niklas, but Niklas wasn't in the Call.
+    result = _result({"SPEAKER_00": 20, "SPEAKER_01": 30})
+    view = SpeakerView(result, PALETTE)
+    view.rename("SPEAKER_01", "Niklas")
+
+    view.reset("Niklas")
+
+    assert result["speaker_id_map"]["SPEAKER_01"] == "SPEAKER_01"
+    assert _labels(result) == (["SPEAKER_00", "SPEAKER_01"], ["SPEAKER_00", "SPEAKER_01"])
+
+
+def test_removing_a_name_splits_the_speakers_it_merged():
+    result = _result({"SPEAKER_00": 20, "SPEAKER_01": 30, "SPEAKER_02": 5})
+    view = SpeakerView(result, PALETTE)
+    view.rename("SPEAKER_01", "Niklas")
+    view.rename("SPEAKER_02", "Niklas")
+
+    view.reset("Niklas")
+
+    assert result["speaker_id_map"] == {
+        "SPEAKER_00": "SPEAKER_00", "SPEAKER_01": "SPEAKER_01", "SPEAKER_02": "SPEAKER_02"}
+    assert _labels(result)[0] == ["SPEAKER_00", "SPEAKER_01", "SPEAKER_02"]
+    assert [s.label for s in view.speakers()] == ["SPEAKER_01", "SPEAKER_00", "SPEAKER_02"]
+
+
+def test_removing_a_tentative_match_leaves_no_name_to_confirm():
+    result = _tentative_result()
+    view = SpeakerView(result, PALETTE)
+
+    view.reset("Jonas?")
+
+    assert result["speaker_id_map"]["SPEAKER_01"] == "SPEAKER_01"
+    assert result["tentative_speakers"] == {}
+    assert view.tentative_name("SPEAKER_01") is None
+
+
+def test_only_named_speakers_can_have_their_name_removed():
+    result = _result({"SPEAKER_00": 20, "SPEAKER_01": 30})
+    view = SpeakerView(result, PALETTE)
+    view.rename("SPEAKER_01", "Niklas")
+
+    assert view.is_named("Niklas")
+    assert not view.is_named("SPEAKER_00")

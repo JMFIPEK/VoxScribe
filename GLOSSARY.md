@@ -68,6 +68,14 @@ _Avoid_: Speaker ID, raw speaker
 The name currently shown for a speaker in a transcript, either a Diarization ID or a recognized person's name.
 _Avoid_: Speaker name, speaker ID
 
+**Unnamed speaker**:
+A speaker whose Speaker label is their Diarization ID, because no known person was recognized or the user removed the name.
+_Avoid_: Unknown, Unbekannt, anonymous speaker
+
+**Known speaker**:
+A person whose voice VoxScribe has learned from earlier recordings, so that it names them in future ones; learned only when the user names or confirms a speaker.
+_Avoid_: Profile, voice print profile, enrolled speaker
+
 **Tentative match**:
 A known person whose voice print is close to a speaker's but not close enough to name them for certain; shown as the name with a question mark until the user confirms or replaces it.
 _Avoid_: Suggestion, guess, maybe-match

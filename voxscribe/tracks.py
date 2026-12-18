@@ -58,6 +58,18 @@ def tracks_path_for(audio_path: str) -> str:
     return os.path.splitext(audio_path)[0] + TRACKS_SUFFIX
 
 
+def recording_for(path: str) -> str:
+    """The recording a picked file stands for: a Call's track file
+    ('x.tracks.flac') stands for its mix 'x.wav', which transcription needs
+    to find the tracks by name. Any other path, and a track file whose mix
+    is missing, is returned as it is."""
+    if path.endswith(TRACKS_SUFFIX):
+        mix_path = path[:-len(TRACKS_SUFFIX)] + ".wav"
+        if os.path.isfile(mix_path):
+            return mix_path
+    return path
+
+
 def save_tracks(audio_path: str, mic_audio: np.ndarray, sys_audio: np.ndarray,
                 setup: str | None = None) -> str:
     """Saves both tracks (int16 value range as float, same sample rate

@@ -1,5 +1,5 @@
 """Settings page: providers, HuggingFace token, recording folder, performance,
-and (as its own section at the bottom) the Info content (models/licenses) -
+Known speakers (rename, merge, delete, merge suggestions by spelling), and (as its own section at the bottom) the Info content (models/licenses) -
 deliberately not its own tab."""
 
 import os
@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -296,6 +297,36 @@ class SettingsPage(QWidget):
         self.set_default_provider_btn.clicked.connect(self._set_default_provider)
 
         root.addWidget(self._separator())
+
+        # --- Known speakers ---------------------------------------------
+        known_header = QLabel("Known speakers")
+        known_header.setProperty("role", "title")
+        root.addWidget(known_header)
+        root.addWidget(self._muted(
+            "People whose voice VoxScribe has learned, so that it names them in "
+            "new recordings. It learns a voice when you name or confirm a "
+            "speaker. Renaming to a name that already exists merges the two."))
+
+        self.known_list = QListWidget()
+        self.known_list.setMaximumHeight(200)
+        root.addWidget(self.known_list)
+
+        known_btn_row = QHBoxLayout()
+        root.addLayout(known_btn_row)
+        self.rename_known_btn = QPushButton("Rename...")
+        self.delete_known_btn = QPushButton("Delete")
+        known_btn_row.addWidget(self.rename_known_btn)
+        known_btn_row.addWidget(self.delete_known_btn)
+        known_btn_row.addStretch(1)
+        self.rename_known_btn.clicked.connect(self._rename_known)
+        self.delete_known_btn.clicked.connect(self._delete_known)
+        self.known_list.itemDoubleClicked.connect(lambda _item: self._rename_known())
+
+        # One row per pair of names that look like one person spelled two ways.
+        self.merge_box = QVBoxLayout()
+        root.addLayout(self.merge_box)
+
+        root.addWidget(self._separator())
         info_header = QLabel("Info")
         info_header.setProperty("role", "title")
         root.addWidget(info_header)
@@ -380,6 +411,81 @@ class SettingsPage(QWidget):
         providers.set_default_provider(pid)
         self._reload_providers()
 
+    # ------------------------------------------------------- known speakers
+    def _reload_known_speakers(self):
+        import voxscribe.speaker_profiles as speaker_profiles
+
+        profiles = speaker_profiles.load_profiles()
+        self.known_list.clear()
+        for name in sorted(profiles, key=str.casefold):
+            n = profiles[name].get("samples", 1)
+            item = QListWidgetItem(f"{name}   ({n} recording{'s' if n != 1 else ''})")
+            item.setData(1, name)
+            self.known_list.addItem(item)
+
+        while self.merge_box.count():
+            row = self.merge_box.takeAt(0)
+            if row.layout():
+                while row.layout().count():
+                    widget = row.layout().takeAt(0).widget()
+                    if widget:
+                        widget.deleteLater()
+        for a, b in speaker_profiles.merge_suggestions(profiles):
+            row = QHBoxLayout()
+            label = QLabel(f"Same person?  {a}  /  {b}")
+            label.setProperty("role", "hint")
+            row.addWidget(label, 1)
+            for keep, drop in ((a, b), (b, a)):
+                button = QPushButton(f"Keep \u201c{keep}\u201d")
+                button.clicked.connect(lambda _=False, k=keep, d=drop: self._merge_known(d, k))
+                row.addWidget(button)
+            self.merge_box.addLayout(row)
+
+    def _selected_known_name(self):
+        item = self.known_list.currentItem()
+        return item.data(1) if item else None
+
+    def _rename_known(self):
+        import voxscribe.speaker_profiles as speaker_profiles
+
+        name = self._selected_known_name()
+        if not name:
+            return
+        new, ok = QInputDialog.getText(self, "Rename known speaker", "Name:", text=name)
+        new = new.strip()
+        if not ok or not new or new == name:
+            return
+        if new in speaker_profiles.load_profiles():
+            self._merge_known(name, new)
+            return
+        speaker_profiles.rename_profile(name, new)
+        self._reload_known_speakers()
+
+    def _merge_known(self, drop, keep):
+        import voxscribe.speaker_profiles as speaker_profiles
+
+        answer = QMessageBox.question(
+            self, "Merge known speakers",
+            f"Merge \u201c{drop}\u201d into \u201c{keep}\u201d? Both voices are kept "
+            f"under \u201c{keep}\u201d; \u201c{drop}\u201d disappears.")
+        if answer == QMessageBox.Yes:
+            speaker_profiles.rename_profile(drop, keep)
+            self._reload_known_speakers()
+
+    def _delete_known(self):
+        import voxscribe.speaker_profiles as speaker_profiles
+
+        name = self._selected_known_name()
+        if not name:
+            return
+        answer = QMessageBox.question(
+            self, "Delete known speaker",
+            f"Forget the voice of \u201c{name}\u201d? VoxScribe will no longer "
+            "recognize this person until you name them again.")
+        if answer == QMessageBox.Yes:
+            speaker_profiles.delete_profile(name)
+            self._reload_known_speakers()
+
     # ------------------------------------------------------------ hardware
     def apply_hardware_info(self, info: dict):
         """Slot for HardwareInfoController.infoReady - fills in the
@@ -443,3 +549,4 @@ class SettingsPage(QWidget):
 
     def on_page_shown(self):
         self._reload_providers()
+        self._reload_known_speakers()

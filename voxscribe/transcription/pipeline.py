@@ -203,6 +203,11 @@ def transcribe(
         plus "step_times" ({step name: wall seconds}, model loading included,
         only steps that ran) and "total_time" (seconds)
     """
+    from voxscribe.tracks import recording_for
+
+    # A Call's picked track file stands for its recording, which finds the
+    # tracks by name (picked directly, the tracks were only downmixed).
+    audio_path = recording_for(audio_path)
     device = resolve_device(device)
     backend = default_registry.resolve(model_size)
 

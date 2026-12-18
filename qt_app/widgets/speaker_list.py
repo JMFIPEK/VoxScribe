@@ -1,12 +1,14 @@
 """Speaker list on the right of the Transcription tab (spec #40, #45): one
 row per speaker, ranked by share, with in-place renaming and a check mark
-for a Tentative match (#47) and a play button (#48). Shows what a
+for a Tentative match (#47), a play button (#48) and a cross that removes a
+name. The name field suggests Known speakers as you type. Shows what a
 SpeakerView says; applying a name and playing are left to the page
-(renameRequested, confirmRequested, playRequested)."""
+(renameRequested, confirmRequested, resetRequested, playRequested)."""
 
-from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtCore import QSize, QStringListModel, Qt, Signal
 from PySide6.QtWidgets import QSizePolicy
 from PySide6.QtWidgets import (
+    QCompleter,
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -37,10 +39,29 @@ class _NameEdit(QLineEdit):
     applied = Signal(str)
     cancelled = Signal()
 
-    def __init__(self, text):
+    def __init__(self, text, known_names=()):
         super().__init__(text)
         self._done = False
         self.returnPressed.connect(self.apply)
+        if known_names:
+            # Known speakers as you type, matched anywhere in the name
+            # ("linn" finds "Clemens Linnhoff"), so names are spelled the
+            # same way every time. A new name can still be typed freely.
+            # The model needs a parent, or Python frees it at once (empty list).
+            completer = QCompleter(QStringListModel(sorted(known_names, key=str.casefold), self), self)
+            completer.setCaseSensitivity(Qt.CaseInsensitive)
+            completer.setFilterMode(Qt.MatchContains)
+            self.setCompleter(completer)
+            # Picking a suggestion applies it, like Return on a typed name.
+            completer.activated.connect(self._apply_text)
+
+    def _apply_text(self, text):
+        self.setText(text)
+        self.apply()
+
+    def _popup_open(self):
+        completer = self.completer()
+        return completer is not None and completer.popup().isVisible()
 
     def apply(self):
         if not self._done:
@@ -57,13 +78,18 @@ class _NameEdit(QLineEdit):
 
     def focusOutEvent(self, event):
         super().focusOutEvent(event)
-        self.apply()
+        # The suggestion list takes the focus while it is open; the name is
+        # applied when it is picked or typed, not then.
+        if not self._popup_open():
+            self.apply()
 
 
 class _SpeakerRow(QWidget):
-    def __init__(self, speaker, hint, tentative, on_rename, on_confirm, on_play):
+    def __init__(self, speaker, hint, tentative, named, known_names,
+                 on_rename, on_confirm, on_reset, on_play):
         super().__init__()
         self._speaker = speaker
+        self._known_names = known_names
         self._on_rename = on_rename
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 4)
@@ -108,6 +134,16 @@ class _SpeakerRow(QWidget):
         self._pencil.clicked.connect(self._start_edit)
         self._row.addWidget(self._pencil)
 
+        # Unnamed speakers keep the cross's room, so the shares line up.
+        self._cross = _tool_button(icons.cross(), "Remove this name (back to an unnamed speaker)")
+        self._cross.clicked.connect(lambda: on_reset(speaker.label))
+        policy = self._cross.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self._cross.setSizePolicy(policy)
+        self._cross.setVisible(named)
+        self._named = named
+        self._row.addWidget(self._cross)
+
         if hint:
             hint_label = QLabel(hint)
             hint_label.setProperty("role", "hint")
@@ -117,9 +153,10 @@ class _SpeakerRow(QWidget):
     def _start_edit(self):
         self._name.hide()
         self._pencil.hide()
-        if self._check:
-            self._check.hide()
-        edit = _NameEdit(self._speaker.label)
+        for button in (self._check, self._cross):
+            if button:
+                button.hide()
+        edit = _NameEdit(self._speaker.label, self._known_names)
         edit.applied.connect(lambda name: self._on_rename(self._speaker.label, name))
         edit.cancelled.connect(lambda: self._end_edit(edit, save))
         # No focus for the save icon: clicking it must not count as focus
@@ -139,11 +176,13 @@ class _SpeakerRow(QWidget):
         self._pencil.show()
         if self._check:
             self._check.show()
+        self._cross.setVisible(self._named)
 
 
 class SpeakerList(QWidget):
     renameRequested = Signal(str, str)  # current Speaker label, typed name
     confirmRequested = Signal(str)      # Speaker label of a Tentative match
+    resetRequested = Signal(str)        # Speaker label whose name to remove
     playRequested = Signal(str)         # Speaker label: play its longest turn
 
     def __init__(self, parent=None):
@@ -168,8 +207,9 @@ class SpeakerList(QWidget):
         self._rows.addStretch(1)
         scroll.setWidget(rows_widget)
 
-    def show_view(self, view):
-        """Rebuilds every row from `view` (a SpeakerView), ranked by share."""
+    def show_view(self, view, known_names=()):
+        """Rebuilds every row from `view` (a SpeakerView), ranked by share;
+        `known_names` (Known speakers) are suggested while typing a name."""
         while self._rows.count() > 1:
             item = self._rows.takeAt(0)
             if item.widget():
@@ -177,6 +217,7 @@ class SpeakerList(QWidget):
         for speaker in view.speakers():
             row = _SpeakerRow(speaker, view.enroll_hint(speaker.label),
                               view.tentative_name(speaker.label),
+                              view.is_named(speaker.label), list(known_names),
                               self.renameRequested.emit, self.confirmRequested.emit,
-                              self.playRequested.emit)
+                              self.resetRequested.emit, self.playRequested.emit)
             self._rows.insertWidget(self._rows.count() - 1, row)

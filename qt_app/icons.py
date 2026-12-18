@@ -1,5 +1,5 @@
 """Small line icons for the Transcription tab's buttons (play, pause, rename,
-confirm, save), drawn with QPainter instead of Unicode glyphs - the glyphs
+confirm, save, remove name), drawn with QPainter instead of Unicode glyphs - the glyphs
 (▶ ⏸ ✏ ✓) come from whatever font Windows falls back to and look uneven
 next to each other. Each icon is painted at 2x for high-DPI screens."""
 
@@ -71,4 +71,12 @@ def check(color: str = theme.SUCCESS_HOVER) -> QIcon:
         path.lineTo(6.5, 12.0)
         path.lineTo(13.0, 4.5)
         p.drawPath(path)
+    return _icon(draw, color)
+
+
+def cross(color: str = theme.TEXT_MUTED) -> QIcon:
+    def draw(p, c):
+        p.setPen(_line_pen(c))
+        p.drawLine(QPointF(4.0, 4.0), QPointF(12.0, 12.0))
+        p.drawLine(QPointF(12.0, 4.0), QPointF(4.0, 12.0))
     return _icon(draw, color)

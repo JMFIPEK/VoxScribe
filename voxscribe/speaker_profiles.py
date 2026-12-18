@@ -5,6 +5,7 @@ recognize speakers across multiple recordings by voice match (cosine
 similarity), instead of having to manually rename them on every transcription.
 """
 
+import difflib
 import json
 import os
 from typing import NamedTuple
@@ -146,3 +147,88 @@ def enroll_speaker(name: str, embedding, profiles: dict | None = None) -> dict:
 
     save_profiles(profiles)
     return profiles
+
+
+# --------------------------------------------------------- Known speakers
+class EnrollmentJournal:
+    """What naming speakers in one transcript has taught the Known speakers,
+    so that removing or correcting a name takes it back."""
+
+    def __init__(self):
+        self._before: dict[str, dict | None] = {}
+
+    def enroll(self, enrollments) -> None:
+        """Enrolls (name, embedding) pairs, remembering each name's profile
+        as it was before this transcript first touched it."""
+        for name, embedding in enrollments:
+            if name not in self._before:
+                self._before[name] = load_profiles().get(name)
+            enroll_speaker(name, embedding)
+
+    def undo(self, name: str) -> None:
+        if name not in self._before:
+            return
+        before = self._before.pop(name)
+        profiles = load_profiles()
+        if before is None:
+            profiles.pop(name, None)
+        else:
+            profiles[name] = before
+        save_profiles(profiles)
+
+
+def delete_profile(name: str) -> None:
+    profiles = load_profiles()
+    if profiles.pop(name, None) is not None:
+        save_profiles(profiles)
+
+
+def rename_profile(old: str, new: str) -> None:
+    """Renames a Known speaker. A name that already exists merges the two:
+    the voice prints are averaged, weighted by how many recordings each was
+    learned from."""
+    new = new.strip()
+    profiles = load_profiles()
+    if not new or new == old or old not in profiles:
+        return
+    moved = profiles.pop(old)
+    existing = profiles.get(new)
+    if existing:
+        n_old, n_new = moved.get("samples", 1), existing.get("samples", 1)
+        averaged = (np.asarray(moved["embedding"], dtype=np.float64) * n_old
+                    + np.asarray(existing["embedding"], dtype=np.float64) * n_new) / (n_old + n_new)
+        profiles[new] = {"embedding": averaged.tolist(), "samples": n_old + n_new}
+    else:
+        profiles[new] = moved
+    save_profiles(profiles)
+
+
+# Two Known speakers' names this alike are offered for merging in Settings.
+# The typing errors found 2026-12-18 ("Clemens Linnhof"/"Linnhoff" 0.97,
+# "Taejong He"/"Taejung Her" 0.86, "Sara Elia"/"Eliasson" 0.82) are above it.
+MERGE_NAME_SIMILARITY = 0.8
+
+
+def _name_similarity(a: str, b: str) -> float:
+    a, b = " ".join(a.casefold().split()), " ".join(b.casefold().split())
+    shorter, longer = sorted((a, b), key=len)
+    # A first name alone ("Niklas") is the same person as the full name.
+    if longer.startswith(shorter + " "):
+        return 1.0
+    return difflib.SequenceMatcher(None, a, b).ratio()
+
+
+def merge_suggestions(profiles: dict | None = None,
+                      min_similarity: float = MERGE_NAME_SIMILARITY) -> list[tuple[str, str]]:
+    """Pairs of Known speakers whose names are probably one person spelled
+    two ways, most alike first. Only the spelling counts, not the voice."""
+    if profiles is None:
+        profiles = load_profiles()
+    names = sorted(profiles, key=str.casefold)
+    pairs = []
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            similarity = _name_similarity(a, b)
+            if similarity >= min_similarity:
+                pairs.append((similarity, a, b))
+    return [(a, b) for _, a, b in sorted(pairs, key=lambda p: -p[0])]
