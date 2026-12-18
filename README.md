@@ -1,10 +1,26 @@
-# VoxScribe
+<p align="center">
+  <img src="docs/images/icon.png" width="96" alt="VoxScribe logo">
+</p>
 
-Record a meeting or call and get a transcript with word-accurate timestamps and speaker names, from one desktop app. Name a speaker once and VoxScribe recognizes their voice in later recordings.
+<h1 align="center">VoxScribe</h1>
+
+<p align="center">
+  <b>Record a meeting or call and get a transcript with speaker names, from one desktop app.</b><br>
+  Name a speaker once and VoxScribe recognizes their voice in later recordings.
+</p>
+
+<p align="center">
+  <a href="https://github.com/JMFIPEK/VoxScribe/tags"><img alt="Release" src="https://img.shields.io/github/v/tag/JMFIPEK/VoxScribe?label=release&color=3498db"></a>
+  <img alt="Windows 10/11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-3498db">
+  <img alt="macOS 26+ on Apple Silicon" src="https://img.shields.io/badge/macOS-26%2B%20Apple%20Silicon-9b59b6">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-27ae60">
+</p>
+
+<p align="center">
+  <img src="docs/images/hero.png" alt="VoxScribe: a transcript with a speaker Timeline and the speaker list, in front of the Record tab">
+</p>
 
 Transcription runs either on a **provider** (any OpenAI-compatible transcription service you add, e.g. OpenRouter) or **fully locally** on your computer. Without a provider, or when it's unreachable, VoxScribe uses the best local model for your hardware automatically.
-
-![VoxScribe — Record tab](docs/images/screenshot.png)
 
 **Platforms:** Windows 10/11 (full feature set) · macOS 26+ on Apple Silicon ([macOS setup](docs/macos.md)) · Linux (experimental, microphone only)
 
