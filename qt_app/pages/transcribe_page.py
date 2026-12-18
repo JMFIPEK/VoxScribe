@@ -365,7 +365,11 @@ class TranscribePage(QWidget):
             "Audio & video (*.wav *.mp3 *.m4a *.flac *.ogg *.mkv *.mp4 *.mov *.webm *.avi);;"
             "All files (*.*)")
         if path:
-            self._selected_files = [path]
+            from voxscribe.tracks import recording_for
+
+            # A Call's track file stands for its recording (.wav), so the
+            # page shows, plays and transcribes that one.
+            self._selected_files = [recording_for(path)]
             self._update_file_display()
 
     def _update_file_display(self):

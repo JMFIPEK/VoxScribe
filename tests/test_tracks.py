@@ -293,3 +293,18 @@ def test_a_sparse_segment_counts_on_the_side_of_its_words():
 
     assert tracks.split_speakers_by_track(result, mic, system) == {}
     assert [s["speaker"] for s in result["segments"]] == ["SPEAKER_00", "SPEAKER_01", "SPEAKER_01"]
+
+
+def test_a_picked_track_file_stands_for_its_recording(tmp_path):
+    recording = tmp_path / "261218_0900_Meeting.wav"
+    recording.write_bytes(b"")
+    (tmp_path / "261218_0900_Meeting.tracks.flac").write_bytes(b"")
+
+    assert tracks.recording_for(str(tmp_path / "261218_0900_Meeting.tracks.flac")) == str(recording)
+
+
+def test_a_track_file_without_its_recording_stays_as_picked(tmp_path):
+    lone = tmp_path / "copied_alone.tracks.flac"
+    lone.write_bytes(b"")
+
+    assert tracks.recording_for(str(lone)) == str(lone)
